@@ -25,6 +25,7 @@
     movingMs: 0,
     gaugeMax: 0,
     simVib: null,
+    trip: { state: 'pending', name: null, tries: 0 }, // Startort der Fahrt: Flughafen oder nicht
   };
 
   /* ---------- Hilfsfunktionen ---------- */
@@ -81,6 +82,38 @@
     if (c.accuracy <= 50) cur.map = window.CockpitMap.check(cur.lat, cur.lon);
     window.CockpitMap.update(cur.lat, cur.lon, S.mode === 'plane' && S.probs.plane > 0.7); // im Flug kein Kartenabgleich
     addFix(cur);
+    checkTripStart(cur);
+  }
+
+  /* Startort: Beginnt die Fahrt am Flughafen, ist "schnell" ein Flug, sonst ein Zug. */
+  async function checkTripStart(f) {
+    const T = S.trip;
+    if (T.state !== 'pending' || f.acc > 100) return;
+    if ((f.alt ?? 0) > 1000 || f.v * KMH > 150) { T.state = 'unknown'; T.why = 'Start unterwegs'; return; }
+    if (!window.CockpitMap.enabled) { T.state = 'unknown'; T.why = 'Karte aus'; return; }
+    T.state = 'checking';
+    try {
+      const name = await window.CockpitMap.airportNear(f.lat, f.lon);
+      if (S.trip !== T) return; // inzwischen zurückgesetzt
+      T.state = name ? 'airport' : 'none'; T.name = name;
+    } catch {
+      if (S.trip !== T) return;
+      T.tries++;
+      if (T.tries >= 3) { T.state = 'unknown'; T.why = 'Karte nicht erreichbar'; }
+      else setTimeout(() => { if (S.trip === T) T.state = 'pending'; }, 15000);
+    }
+  }
+
+  function applyTripStart(F, P, R) {
+    const hardPlane = F.v > 400 || (F.alt ?? 0) > 3000; // eindeutig Flug, egal wo gestartet
+    const onTracks = F.rail != null && F.rail > 0.8;      // eindeutig auf Gleisen (z. B. ICE ab Flughafenbahnhof)
+    if (S.trip.state === 'none' && !hardPlane && P.plane > 0.01) {
+      P.train += P.plane; P.plane = 0;
+      R.push({ pos: true, text: 'Start nicht am Flughafen: schnell heißt Zug → Zug' });
+    } else if (S.trip.state === 'airport' && !onTracks && P.train > 0.01) {
+      P.plane += P.train; P.train = 0;
+      R.push({ pos: true, text: `Start am Flughafen ${S.trip.name}: schnell heißt Flug → Flugzeug` });
+    }
   }
 
   function onPosError(err) {
@@ -209,6 +242,7 @@
     if (F.vNow < 8) { S.still = true; return; } // Stillstand/zu Fuß: letzte Erkennung halten
     S.still = false;
     const { P, R } = classify(F);
+    applyTripStart(F, P, R);
     for (const m of MODES) S.probs[m] = S.probs[m] * 0.6 + P[m] * 0.4; // glätten
     S.reasons = R;
     const lead = MODES.reduce((a, b) => (S.probs[a] >= S.probs[b] ? a : b));
@@ -309,6 +343,10 @@
     else if (ms.state === 'idle') mm.textContent = 'Karte: wartet auf GPS';
     else if (last && last.map) mm.textContent = `Karte: Gleis ${fmt(last.map.rail)} · Hauptstraße ${fmt(last.map.road)}`;
     else mm.textContent = 'Karte: geladen, Position zu ungenau';
+    const T = S.trip;
+    if (!S.sim && (S.running || T.state !== 'pending')) mm.textContent += ' · Start: ' + ({
+      pending: 'wartet auf GPS', checking: 'prüfe Flughafen …', airport: `Flughafen ${T.name}`,
+      none: 'kein Flughafen', unknown: `unbekannt (${T.why})` })[T.state];
     $('why').innerHTML = S.reasons.length
       ? S.reasons.map((r) => `<li class="${r.pos ? 'pos' : 'neg'}">${r.text}</li>`).join('')
       : '<li>Noch keine eindeutigen Merkmale.</li>';
@@ -345,7 +383,7 @@
     $('startBtn').classList.add('primary');
   }
   function reset() {
-    Object.assign(S, { fixes: [], motion: [], probs: { car: 1 / 3, train: 1 / 3, plane: 1 / 3 }, mode: null, candidate: null, reasons: [], maxKmh: 0, distM: 0, movingMs: 0, F: null, still: false });
+    Object.assign(S, { fixes: [], motion: [], probs: { car: 1 / 3, train: 1 / 3, plane: 1 / 3 }, mode: null, candidate: null, reasons: [], maxKmh: 0, distM: 0, movingMs: 0, F: null, still: false, trip: { state: 'pending', name: null, tries: 0 } });
   }
 
   /* ---------- Demo (simulierte Fahrten zum Ausprobieren) ---------- */

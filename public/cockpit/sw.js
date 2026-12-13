@@ -1,5 +1,5 @@
 // Offline-Cache für das Cockpit. Version hochzählen, wenn sich Dateien ändern.
-const CACHE = 'cockpit-v2';
+const CACHE = 'cockpit-v3';
 const FILES = ['./', 'index.html', 'map.js', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

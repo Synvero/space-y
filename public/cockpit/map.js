@@ -121,5 +121,15 @@ window.CockpitMap = (() => {
     return { state: 'ready', error: M.error };
   }
 
-  return { check, update, setEnabled, status, get enabled() { return M.enabled; } };
+  /** Liegt der Punkt an einem Verkehrsflughafen (mit IATA-Code)? Position auf ~1 km gerundet, Suchradius 4 km.
+   *  Ergebnis: Name des Flughafens oder null. Wirft bei Netzwerkfehlern. */
+  async function airportNear(lat, lon) {
+    const q = `[out:json][timeout:25];nwr["aeroway"="aerodrome"]["iata"](around:4000,${lat.toFixed(2)},${lon.toFixed(2)});out tags 1;`;
+    const res = await fetch(ENDPOINT, { method: 'POST', body: new URLSearchParams({ data: q }) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const el = ((await res.json()).elements || [])[0];
+    return el ? (el.tags.name || el.tags.iata) : null;
+  }
+
+  return { check, update, airportNear, setEnabled, status, get enabled() { return M.enabled; } };
 })();
