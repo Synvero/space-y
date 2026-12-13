@@ -78,6 +78,8 @@
     cur.v = v ?? 0;
     cur.hdg = Number.isFinite(c.heading) && cur.v > 1 ? c.heading : (prev && prev.lat != null && dist > 15 ? bearing(prev, cur) : null);
     cur.alt = Number.isFinite(c.altitude) ? c.altitude : null;
+    if (c.accuracy <= 50) cur.map = window.CockpitMap.check(cur.lat, cur.lon);
+    window.CockpitMap.update(cur.lat, cur.lon, S.mode === 'plane' && S.probs.plane > 0.7); // im Flug kein Kartenabgleich
     addFix(cur);
   }
 
@@ -109,7 +111,7 @@
     const slope = den > 0 ? ts.reduce((s, x, i) => s + (x - mt) * (kmh[i] - mk), 0) / den : 0;
     const vStd = std(kmh.map((k, i) => k - (mk + slope * (ts[i] - mt))));
     const vNow = median(w.filter((f) => f.t > now - 10000).map((f) => f.v * KMH)) ?? 0;
-    const F = { n: w.length, v: median(kmh), vNow, vStd, alt: null, vs: null, accRms: null, turn: null, stops: 0, vib: null };
+    const F = { n: w.length, v: median(kmh), vNow, vStd, alt: null, vs: null, accRms: null, turn: null, stops: 0, vib: null, rail: null, road: null, mapN: 0 };
 
     const accs = [], turns = [];
     for (let i = 1; i < w.length; i++) {
@@ -134,6 +136,15 @@
     for (const f of S.fixes) {
       const k = f.v * KMH;
       if (moving && k < 3) { F.stops++; moving = false; } else if (k > 15) moving = true;
+    }
+
+    // Kartenabgleich: Anteil der Positionen direkt an Gleisen bzw. Hauptstraßen
+    const mapped = w.filter((f) => f.map && f.v > 5);
+    if (mapped.length >= 5) {
+      const near = (d, f) => d <= Math.max(25, f.acc * 1.2);
+      F.mapN = mapped.length;
+      F.rail = mapped.filter((f) => near(f.map.rail, f)).length / mapped.length;
+      F.road = mapped.filter((f) => near(f.map.road, f)).length / mapped.length;
     }
 
     if (S.sim) F.vib = S.simVib;
@@ -173,6 +184,13 @@
       else if (F.turn < 0.8 && v > 60) add('train', 0.6, 'fast keine Kurven');
     }
     if (F.stops >= 3) add('car', 1, `${F.stops} Stopps in 5 Minuten (Stop-and-go)`);
+    if (F.rail != null) {
+      const pct = (x) => Math.round(x * 100) + ' %';
+      if (F.rail > 0.8 && F.road < 0.3) add('train', 3, `${pct(F.rail)} der Positionen direkt auf Gleisen (Karte)`);
+      else if (F.road > 0.8 && F.rail < 0.2) add('car', 2.5, `auf Hauptstraße, keine Gleise in der Nähe (Karte)`);
+      else if (F.rail > 0.6 && F.road > 0.6) R.push({ pos: false, text: 'Straße und Gleise laufen parallel: Karte hilft hier nicht' });
+      else if (F.rail < 0.1 && F.road < 0.1 && F.v > 30 && F.v < 200) add('car', 0.8, 'weder Gleis noch Hauptstraße in der Nähe: eher Nebenstraße');
+    }
     if (F.vib != null) {
       if (F.vib > 1.2) add('car', 0.5, 'starke Vibration (Straße)');
       else if (F.vib < 0.35) { add('train', 0.3); add('plane', 0.3, 'sehr ruhige Lage'); }
@@ -282,6 +300,15 @@
       const p = S.probs[S.mode];
       vd.innerHTML = `Du bist vermutlich im <b>${MODE_LABEL[S.mode]}</b> · ${p > 0.75 ? 'sicher' : p > 0.5 ? 'wahrscheinlich' : 'unsicher'}`;
     } else vd.textContent = 'Sammle Daten …';
+    const ms = window.CockpitMap.status(), mm = $('mapline');
+    const fmt = (d) => (d === Infinity ? '> 300 m' : Math.round(d) + ' m');
+    if (ms.state === 'off') mm.textContent = 'Karte aus';
+    else if (S.sim) mm.textContent = 'Karte: nicht im Demo-Modus';
+    else if (ms.state === 'loading') mm.textContent = 'Karte: lädt Gleise und Straßen …';
+    else if (ms.state === 'error') mm.textContent = `Karte: nicht erreichbar (${ms.error}), neuer Versuch später`;
+    else if (ms.state === 'idle') mm.textContent = 'Karte: wartet auf GPS';
+    else if (last && last.map) mm.textContent = `Karte: Gleis ${fmt(last.map.rail)} · Hauptstraße ${fmt(last.map.road)}`;
+    else mm.textContent = 'Karte: geladen, Position zu ungenau';
     $('why').innerHTML = S.reasons.length
       ? S.reasons.map((r) => `<li class="${r.pos ? 'pos' : 'neg'}">${r.text}</li>`).join('')
       : '<li>Noch keine eindeutigen Merkmale.</li>';
@@ -358,6 +385,8 @@
   function stopSim() { if (S.sim) { clearInterval(S.sim); S.sim = null; } }
 
   $('startBtn').addEventListener('click', () => (S.running ? stop() : start()));
+  $('mapToggle').checked = window.CockpitMap.enabled;
+  $('mapToggle').addEventListener('change', (e) => window.CockpitMap.setEnabled(e.target.checked));
   $('resetBtn').addEventListener('click', () => { reset(); render(Date.now()); });
   $('demoSel').addEventListener('change', (e) => { const k = e.target.value; if (k) startSim(k); else stopSim(); });
 

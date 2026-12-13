@@ -75,6 +75,10 @@
     details li { margin: 2px 0; }
     #why li.pos { color: var(--green); }
     #why li.neg { color: var(--muted); }
+    .mapline { padding: 0 12px 10px; margin-top: -4px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+    .toggle { display: flex; gap: 10px; align-items: flex-start; font-size: 12px; color: var(--muted); padding: 10px 12px; }
+    .toggle input { width: 20px; height: 20px; accent-color: var(--green); flex: none; margin-top: 1px; }
+    .toggle b { color: var(--fg); font-weight: 600; }
     .note { font-size: 11px; color: var(--muted); text-align: center; }
     .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--red); color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 13px; max-width: 90vw; display: none; }
   </style>
@@ -107,6 +111,7 @@
       </div>
     </div>
     <div class="verdict" id="verdict">Start drücken, GPS freigeben.</div>
+    <div class="mapline" id="mapline">Karte: wartet auf GPS</div>
   </section>
 
   <section class="grid">
@@ -132,6 +137,9 @@
     <button id="resetBtn">Reset</button>
   </section>
 
+  <label class="panel toggle"><input type="checkbox" id="mapToggle">
+    <span><b>Kartenabgleich mit OpenStreetMap</b><br>Prüft, ob du auf Gleisen oder auf der Straße bist. Dafür geht der grobe Kartenausschnitt (ca. 6 km, nicht die genaue Position) an overpass-api.de.</span></label>
+
   <section class="panel">
     <details>
       <summary>Warum diese Erkennung?</summary>
@@ -139,9 +147,10 @@
     </details>
   </section>
 
-  <p class="note">Erkennung ist eine Schätzung aus GPS und Bewegungssensoren. Bildschirm bleibt während der Fahrt an.</p>
+  <p class="note">Erkennung ist eine Schätzung aus GPS, Bewegungssensoren und Karte. Bildschirm bleibt während der Fahrt an.</p>
 </div>
 <div class="toast" id="toast"></div>
+<script src="map.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
