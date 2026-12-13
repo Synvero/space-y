@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Cockpit</title>
+  <meta name="theme-color" content="#070A0F">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Cockpit">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    :root {
+      --bg: #070A0F; --surface: #0E141B; --border: #1B2531; --fg: #E8EDF4;
+      --muted: #8A94B0; --green: #2BE36C; --amber: #F5C542; --blue: #5AC8FF; --red: #FF5470;
+      --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { background: var(--bg); color: var(--fg); height: 100%; }
+    body {
+      font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+      -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+    }
+    .wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+
+    header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .brand { font-family: var(--mono); letter-spacing: .25em; font-weight: 700; font-size: 13px; color: var(--green); }
+    .status { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.warn { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+    .dot.err { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+
+    .gauge { position: relative; padding: 6px 6px 0; }
+    .gauge svg { display: block; width: 100%; height: auto; }
+    .readout { position: absolute; left: 0; right: 0; top: 44%; text-align: center; pointer-events: none; }
+    .readout .v { font-family: var(--mono); font-size: clamp(48px, 17vw, 78px); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+    .readout .u { font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: .2em; margin-top: 4px; }
+
+    .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px; }
+    .mode { border: 1px solid var(--border); border-radius: 10px; padding: 10px 6px 8px; text-align: center; color: var(--muted); transition: all .3s; }
+    .mode svg { width: 34px; height: 34px; display: block; margin: 0 auto 4px; }
+    .mode .n { font-size: 12px; font-weight: 600; letter-spacing: .05em; }
+    .mode .bar { height: 3px; background: var(--border); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+    .mode .bar i { display: block; height: 100%; width: 0; background: currentColor; transition: width .5s; }
+    .mode .p { font-family: var(--mono); font-size: 10px; margin-top: 3px; }
+    .mode.on { color: var(--green); border-color: var(--green); background: rgba(43,227,108,.07); box-shadow: 0 0 18px rgba(43,227,108,.15) inset; }
+    .verdict { padding: 0 12px 10px; font-size: 13px; color: var(--muted); min-height: 1.4em; }
+    .verdict b { color: var(--fg); }
+
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .cell { padding: 8px 10px; }
+    .cell .k { font-size: 10px; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; }
+    .cell .val { font-family: var(--mono); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .cell .val small { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 2px; }
+
+    .controls { display: flex; gap: 8px; }
+    button {
+      flex: 1; font: inherit; font-weight: 600; font-size: 14px; padding: 12px 8px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--fg); cursor: pointer;
+    }
+    button.primary { background: var(--green); color: var(--bg); border-color: var(--green); }
+    button.active { border-color: var(--amber); color: var(--amber); }
+    select { font: inherit; font-size: 14px; padding: 12px 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); }
+
+    details { font-size: 12px; color: var(--muted); padding: 10px 12px; }
+    details summary { cursor: pointer; color: var(--fg); font-size: 13px; }
+    details ul { margin: 8px 0 0 16px; }
+    details li { margin: 2px 0; }
+    #why li.pos { color: var(--green); }
+    #why li.neg { color: var(--muted); }
+    .mapline { padding: 0 12px 10px; margin-top: -4px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+    .toggle { display: flex; gap: 10px; align-items: flex-start; font-size: 12px; color: var(--muted); padding: 10px 12px; }
+    .toggle input { width: 20px; height: 20px; accent-color: var(--green); flex: none; margin-top: 1px; }
+    .toggle b { color: var(--fg); font-weight: 600; }
+    .note { font-size: 11px; color: var(--muted); text-align: center; }
+    .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--red); color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 13px; max-width: 90vw; display: none; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">COCKPIT</div>
+    <div class="status"><span class="dot" id="gpsDot"></span><span id="gpsText">GPS aus</span></div>
+  </header>
+
+  <section class="panel gauge">
+    <svg id="gauge" viewBox="0 0 300 250" aria-hidden="true"></svg>
+    <div class="readout"><div class="v" id="speed">0</div><div class="u">KM/H</div></div>
+  </section>
+
+  <section class="panel">
+    <div class="modes">
+      <div class="mode" id="m-car">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H3v-5l2-5h11l4 5h1v5h-2"/><path d="M9 17h6"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 12h15"/></svg>
+        <div class="n">AUTO</div><div class="bar"><i></i></div><div class="p">–</div>
+      </div>
+      <div class="mode" id="m-train">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14"/><path d="M12 3v7"/><circle cx="8.5" cy="13.5" r=".8"/><circle cx="15.5" cy="13.5" r=".8"/><path d="M8 17l-2 4M16 17l2 4M7 20h10"/></svg>
+        <div class="n">ZUG</div><div class="bar"><i></i></div><div class="p">–</div>
+      </div>
+      <div class="mode" id="m-plane">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 3.5c0-1 .7-1.5 1.5-1.5s1.5.5 1.5 1.5V9l7.5 4.5V16l-7.5-2.5V18l2.5 2v1.5L12 20.5l-4 1V20l2.5-2v-4.5L3 16v-2.5L10.5 9z"/></svg>
+        <div class="n">FLUGZEUG</div><div class="bar"><i></i></div><div class="p">–</div>
+      </div>
+    </div>
+    <div class="verdict" id="verdict">Start drücken, GPS freigeben.</div>
+    <div class="mapline" id="mapline">Karte: wartet auf GPS</div>
+  </section>
+
+  <section class="grid">
+    <div class="panel cell"><div class="k">Höhe</div><div class="val" id="alt">–<small>m</small></div></div>
+    <div class="panel cell"><div class="k">Steigen</div><div class="val" id="vs">–<small>m/s</small></div></div>
+    <div class="panel cell"><div class="k">Kurs</div><div class="val" id="hdg">–</div></div>
+    <div class="panel cell"><div class="k">Ø 60 s</div><div class="val" id="avg">–<small>km/h</small></div></div>
+    <div class="panel cell"><div class="k">Max</div><div class="val" id="max">0<small>km/h</small></div></div>
+    <div class="panel cell"><div class="k">G-Kraft</div><div class="val" id="g">–<small>g</small></div></div>
+    <div class="panel cell"><div class="k">Strecke</div><div class="val" id="dist">0.0<small>km</small></div></div>
+    <div class="panel cell"><div class="k">Fahrzeit</div><div class="val" id="time">0:00</div></div>
+    <div class="panel cell"><div class="k">Genauigkeit</div><div class="val" id="accu">–<small>m</small></div></div>
+  </section>
+
+  <section class="controls">
+    <button class="primary" id="startBtn">Start</button>
+    <select id="demoSel" aria-label="Demo">
+      <option value="">Demo …</option>
+      <option value="car">Demo Auto</option>
+      <option value="train">Demo Zug</option>
+      <option value="plane">Demo Flug</option>
+    </select>
+    <button id="resetBtn">Reset</button>
+  </section>
+
+  <label class="panel toggle"><input type="checkbox" id="mapToggle">
+    <span><b>Kartenabgleich mit OpenStreetMap</b><br>Prüft, ob du auf Gleisen oder auf der Straße bist. Dafür geht der grobe Kartenausschnitt (ca. 6 km, nicht die genaue Position) an overpass-api.de.</span></label>
+
+  <section class="panel">
+    <details>
+      <summary>Warum diese Erkennung?</summary>
+      <ul id="why"><li>Noch keine Daten.</li></ul>
+    </details>
+  </section>
+
+  <p class="note">Erkennung ist eine Schätzung aus GPS, Bewegungssensoren und Karte. Bildschirm bleibt während der Fahrt an.</p>
+</div>
+<div class="toast" id="toast"></div>
+<script src="map.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
